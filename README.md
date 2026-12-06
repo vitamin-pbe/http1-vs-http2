@@ -83,6 +83,3 @@ http_simulator/
 └── Makefile         # 编译脚本
 ```
 =======
-# http1-vs-http2
-一个可视化协议性能比较的仿真平台
->>>>>>> 17fe4272297d70ffbfeb71ac0ed01d37be0c5c72
