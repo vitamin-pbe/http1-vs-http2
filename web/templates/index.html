@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTTP 并发传输仿真平台</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="page-shell">
+        <header class="hero-card">
+            <div>
+                <p class="eyebrow">HTTP/1.1 vs HTTP/2</p>
+                <h1>并发传输性能仿真平台</h1>
+                <p class="hero-desc">通过可视化界面配置请求数量、网络延迟和协议模式，自动运行实验并展示总耗时、队头阻塞和请求时间线。</p>
+            </div>
+            <div class="server-panel">
+                <span id="serverStatus" class="status-pill status-off">服务器未运行</span>
+                <div class="btn-group mt-3">
+                    <button id="startServerBtn" class="btn btn-light">启动服务器</button>
+                    <button id="stopServerBtn" class="btn btn-outline-light">停止服务器</button>
+                </div>
+            </div>
+        </header>
+
+        <main class="container-fluid px-0">
+            <section class="card shadow-sm control-card">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <h2 class="section-title mb-0">实验参数</h2>
+                        <div class="action-bar">
+                            <button id="runSingleBtn" class="btn btn-primary">运行单模式</button>
+                            <button id="runAllBtn" class="btn btn-success">一键对比三模式</button>
+                        </div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label">协议模式</label>
+                            <select id="mode" class="form-select">
+                                <option value="serial">HTTP/1.1 串行</option>
+                                <option value="pipelining">HTTP/1.1 管道化</option>
+                                <option value="multiplex">HTTP/2 多路复用</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">请求数</label>
+                            <input id="requests" type="number" min="1" max="10" value="5" class="form-control">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">网络延迟 ms</label>
+                            <input id="delay" type="number" min="0" max="5000" value="100" class="form-control">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">丢包率</label>
+                            <input id="loss" type="number" min="0" max="1" step="0.01" value="0" class="form-control">
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label">超时 s</label>
+                            <input id="timeout" type="number" min="1" max="60" value="10" class="form-control">
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label">主机</label>
+                            <input id="host" type="text" value="127.0.0.1" class="form-control">
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label">端口</label>
+                            <input id="port" type="number" value="8080" class="form-control">
+                        </div>
+                    </div>
+                    <div id="message" class="alert mt-3 d-none"></div>
+                </div>
+            </section>
+
+            <section class="summary-grid" id="summaryGrid">
+                <div class="metric-card">
+                    <span>总耗时</span>
+                    <strong id="metricDuration">--</strong>
+                </div>
+                <div class="metric-card">
+                    <span>完成请求</span>
+                    <strong id="metricCompleted">--</strong>
+                </div>
+                <div class="metric-card">
+                    <span>失败请求</span>
+                    <strong id="metricFailed">--</strong>
+                </div>
+                <div class="metric-card">
+                    <span>HOL 次数</span>
+                    <strong id="metricHol">--</strong>
+                </div>
+            </section>
+
+            <section class="row g-4">
+                <div class="col-lg-6">
+                    <div class="card chart-card">
+                        <div class="card-body">
+                            <h2 class="section-title">总耗时对比</h2>
+                            <div id="durationChart" class="chart-box"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card chart-card">
+                        <div class="card-body">
+                            <h2 class="section-title">队头阻塞对比</h2>
+                            <div id="holChart" class="chart-box"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <div class="card chart-card">
+                        <div class="card-body">
+                            <h2 class="section-title">请求时间线</h2>
+                            <div id="timelineChart" class="timeline-box"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card table-card mt-4">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <h2 class="section-title mb-0">请求明细</h2>
+                        <a id="downloadLink" class="btn btn-outline-secondary btn-sm d-none" href="#">下载当前 JSON</a>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>模式</th>
+                                    <th>URL</th>
+                                    <th>状态</th>
+                                    <th>发送(ms)</th>
+                                    <th>首字节(ms)</th>
+                                    <th>完成(ms)</th>
+                                    <th>等待(ms)</th>
+                                    <th>HOL(ms)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="requestTableBody">
+                                <tr><td colspan="9" class="text-center text-muted">暂无数据</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>
